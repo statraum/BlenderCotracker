@@ -6,7 +6,7 @@ import os
 HasModel = False
 cotracker_model = False
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DEVICE = "cpu" if torch.cuda.is_available() else "cpu"
 
 
 

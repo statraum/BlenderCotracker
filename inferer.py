@@ -2,7 +2,7 @@ import bpy
 import torch
 import numpy as np
 import os
-from . import tracker_manager, video_manager, model_manger
+from . import tracker_manager, video_manager, model_manger, interpolate
 
 
 
@@ -19,7 +19,7 @@ def execute(self, context):
 
         frame = context.scene.frame_current
 
-        video = video_manager.get_frames(context, clip).to(DEVICE)
+        video = interpolate.main(video_manager.get_frames(context, clip)).to(DEVICE)
         selected_tracks = tracker_manager.get_trackers(context, clip)
         track_queries = torch.tensor(selected_tracks, dtype=torch.float32)[None].to(DEVICE)
 

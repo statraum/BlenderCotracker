@@ -24,7 +24,7 @@ def get_frames(context, clip):
 
     frames = np.stack(list(itertools.islice(imageio.imiter(bpy.path.abspath(clip.filepath)), V_START, V_END+1)))
     #frames = imageio.imread(clip)
-    frames = torch.from_numpy(frames).permute(0,3,1,2)[None].to(torch.float16)
+    frames = torch.from_numpy(frames).permute(0,3,1,2)[None].float()
 
     return(frames)
 

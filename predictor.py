@@ -15,24 +15,13 @@ from cotracker.models.build_cotracker import build_cotracker
 
 class CoTrackerPredictor(torch.nn.Module):
     def __init__(
-        self,
-        checkpoint="./checkpoints/scaled_offline.pth",
-        offline=True,
-        v2=False,
-        window_len=60,
+        self, model
     ):
         super().__init__()
-        self.v2 = v2
+        self.v2 = False
         self.support_grid_size = 6
-        model = build_cotracker(
-            checkpoint,
-            v2=v2,
-            offline=offline,
-            window_len=window_len,
-        )
         self.interp_shape = model.model_resolution
         self.model = model
-        self.model.eval()
 
     @torch.no_grad()
     def forward(
@@ -49,6 +38,7 @@ class CoTrackerPredictor(torch.nn.Module):
         grid_size: int = 0,
         grid_query_frame: int = 0,  # only for dense and regular grid tracks
         backward_tracking: bool = False,
+        scale: tuple = (0,0),
     ):
 
         tracks, visibilities = self._compute_sparse_tracks(
@@ -59,6 +49,7 @@ class CoTrackerPredictor(torch.nn.Module):
             add_support_grid=(grid_size == 0 or segm_mask is not None),
             grid_query_frame=grid_query_frame,
             backward_tracking=backward_tracking,
+            scale=scale,
         )
 
         return tracks, visibilities
@@ -72,25 +63,14 @@ class CoTrackerPredictor(torch.nn.Module):
         add_support_grid=False,
         grid_query_frame=0,
         backward_tracking=False,
+        scale=(0,0)
     ):
         B, T, C, H, W = video.shape
-
-        video = video.reshape(B * T, C, H, W)
-        video = F.interpolate(
-            video, tuple(self.interp_shape), mode="bilinear", align_corners=True
-        )
-        video = video.reshape(B, T, 3, self.interp_shape[0], self.interp_shape[1])
-
         if queries is not None:
             B, N, D = queries.shape
             assert D == 3
             queries = queries.clone()
-            queries[:, :, 1:] *= queries.new_tensor(
-                [
-                    (self.interp_shape[1] - 1) / (W - 1),
-                    (self.interp_shape[0] - 1) / (H - 1),
-                ]
-            )
+            queries[:, :, 1:] *= queries.new_tensor(scale)
         elif grid_size > 0:
             grid_pts = get_points_on_a_grid(
                 grid_size, self.interp_shape, device=video.device
@@ -112,7 +92,7 @@ class CoTrackerPredictor(torch.nn.Module):
 
         if add_support_grid:
             grid_pts = get_points_on_a_grid(
-                self.support_grid_size, self.interp_shape, device=video.device
+                self.support_grid_size, (H,W), device=video.device
             )
             grid_pts = torch.cat(
                 [torch.zeros_like(grid_pts[:, :, :1]), grid_pts], dim=2
@@ -150,9 +130,7 @@ class CoTrackerPredictor(torch.nn.Module):
             # correct visibilities, the query points should be visible
             visibilities[i, queries_t, arange] = True
 
-        tracks *= tracks.new_tensor(
-            [(W - 1) / (self.interp_shape[1] - 1), (H - 1) / (self.interp_shape[0] - 1)]
-        )
+        tracks /= tracks.new_tensor(scale)
         return tracks, visibilities
 
     def _compute_backward_tracks(self, video, queries, tracks, visibilities):
